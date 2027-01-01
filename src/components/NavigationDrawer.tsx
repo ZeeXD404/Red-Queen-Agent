@@ -15,6 +15,7 @@ import {
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
+  Phone,
   Plus,
   Radio,
   Server,
@@ -38,6 +39,7 @@ interface NavEntry {
 export const ALL_NAV_ENTRIES: NavEntry[] = [
   // Converse
   { id: 'chat', label: 'Chat', section: 'converse', icon: MessageSquare },
+  { id: 'call', label: 'Call', section: 'converse', icon: Phone },
   { id: 'history', label: 'History', section: 'converse', icon: History },
   { id: 'inbox', label: 'Inbox', section: 'converse', icon: Inbox },
   { id: 'projects', label: 'Projects', section: 'converse', icon: Layers },

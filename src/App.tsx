@@ -8,6 +8,7 @@ import { RedQueenProvider, useRedQueen } from './context/RedQueenContext';
 import { AchievementsScreen } from './screens/AchievementsScreen';
 import { AnalyticsScreen } from './screens/AnalyticsScreen';
 import { BotsScreen } from './screens/BotsScreen';
+import { CallScreen } from './screens/CallScreen';
 import { CapabilitiesScreen } from './screens/CapabilitiesScreen';
 import { ChannelsScreen } from './screens/ChannelsScreen';
 import { ChatScreen } from './screens/ChatScreen';
@@ -32,6 +33,8 @@ const ScreenRouter: React.FC = () => {
   switch (activeScreen) {
     case 'chat':
       return <ChatScreen />;
+    case 'call':
+      return <CallScreen />;
     case 'history':
       return <HistoryScreen />;
     case 'inbox':

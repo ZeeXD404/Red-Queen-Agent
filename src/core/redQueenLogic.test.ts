@@ -39,6 +39,16 @@ import {
   pickAllowedFields,
   sanitizeBackupSnapshot,
 } from './securityPolicy';
+import {
+  base64ToBytes,
+  bytesToBase64,
+  computeRmsLevel,
+  float32ToPcm16Bytes,
+  formatCallDuration,
+  isAllowedLiveVoice,
+  pcm16BytesToFloat32,
+  resampleFloat32,
+} from './liveCallAudio';
 import type { ChatMessage, KanbanBoard, KanbanTask } from './types';
 
 test('all 7 theme presets resolve and AMOLED falls back to Default in light mode', () => {
@@ -552,6 +562,46 @@ test('bootstrap validation guards APK against HTML SPA fallbacks and normalizes 
   assert.equal(isCapacitorOrigin('https:', 'localhost'), true);
   assert.equal(isCapacitorOrigin('http:', 'localhost'), false);
   assert.equal(isCapacitorOrigin('https:', 'ais-dev-example.run.app'), false);
+});
+
+test('liveCallAudio validates voices, resamples PCM, round-trips PCM16/base64, and formats duration', () => {
+  assert.equal(isAllowedLiveVoice('Kore'), true);
+  assert.equal(isAllowedLiveVoice('Zephyr'), true);
+  assert.equal(isAllowedLiveVoice('InvalidVoice'), false);
+
+  // Resample 48kHz -> 16kHz (ratio 3:1)
+  const input = new Float32Array(480);
+  for (let i = 0; i < input.length; i++) {
+    input[i] = Math.sin((2 * Math.PI * 440 * i) / 48_000) * 0.5;
+  }
+  const downsampled = resampleFloat32(input, 48_000, 16_000);
+  assert.equal(downsampled.length, 160);
+  assert.equal(resampleFloat32(input, 16_000, 16_000), input);
+
+  // PCM16 round-trip & clamping
+  const samples = new Float32Array([-1.5, -0.5, 0, 0.5, 1.5]);
+  const pcmBytes = float32ToPcm16Bytes(samples);
+  assert.equal(pcmBytes.byteLength, 10);
+  const decoded = pcm16BytesToFloat32(pcmBytes);
+  assert.ok(Math.abs(decoded[0]! - -1) < 0.001);
+  assert.ok(Math.abs(decoded[1]! - -0.5) < 0.001);
+  assert.ok(Math.abs(decoded[2]!) < 0.001);
+  assert.ok(Math.abs(decoded[3]! - 0.5) < 0.001);
+  assert.ok(Math.abs(decoded[4]! - 1) < 0.001);
+
+  // Base64 round-trip
+  const b64 = bytesToBase64(pcmBytes);
+  const restored = base64ToBytes(b64);
+  assert.deepEqual(Array.from(restored), Array.from(pcmBytes));
+
+  // RMS level & duration formatting
+  assert.equal(computeRmsLevel(new Float32Array(0)), 0);
+  assert.equal(computeRmsLevel(new Float32Array(100)), 0);
+  assert.ok(computeRmsLevel(new Float32Array([0.5, -0.5, 0.5, -0.5])) > 0.9);
+
+  assert.equal(formatCallDuration(-5), '00:00');
+  assert.equal(formatCallDuration(65), '01:05');
+  assert.equal(formatCallDuration(3661), '1:01:01');
 });
 
 

@@ -6,6 +6,7 @@ import { createServer as createViteServer } from 'vite';
 import { startCronDaemon } from './server/cronDaemon';
 import { registerGatewayRestRoutes } from './server/gatewayRest';
 import { attachWebSocketGateway } from './server/gatewayWs';
+import { createLiveCallWebSocketServer } from './server/liveCallBridge';
 import { createPtyWebSocketServer } from './server/ptyBridge';
 import { isAllowedWsOrigin } from './server/wsOrigin';
 
@@ -25,10 +26,11 @@ async function startServer() {
   const server = http.createServer(app);
   const wsHandle = attachWebSocketGateway();
   const ptyWss = createPtyWebSocketServer(wsHandle.broadcastEvent);
+  const callWss = createLiveCallWebSocketServer();
 
   server.on('upgrade', (req, socket, head) => {
     const pathname = new URL(req.url || '/', 'http://localhost').pathname;
-    if (pathname === '/ws' || pathname === '/ws/pty') {
+    if (pathname === '/ws' || pathname === '/ws/pty' || pathname === '/ws/call') {
       if (
         !isAllowedWsOrigin(
           req.headers.origin,
@@ -50,6 +52,10 @@ async function startServer() {
     } else if (pathname === '/ws/pty') {
       ptyWss.handleUpgrade(req, socket, head, (ws) => {
         ptyWss.emit('connection', ws, req);
+      });
+    } else if (pathname === '/ws/call') {
+      callWss.handleUpgrade(req, socket, head, (ws) => {
+        callWss.emit('connection', ws, req);
       });
     } else {
       socket.destroy();

@@ -1,5 +1,6 @@
 export type ScreenId =
   | 'chat'
+  | 'call'
   | 'history'
   | 'inbox'
   | 'projects'

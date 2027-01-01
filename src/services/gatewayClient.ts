@@ -54,6 +54,15 @@ class GatewayClient {
     return this.baseUrl;
   }
 
+  getWebSocketUrl(pathname: string): string {
+    const cleanPath = pathname.startsWith('/') ? pathname : `/${pathname}`;
+    if (this.baseUrl && (this.baseUrl.startsWith('http://') || this.baseUrl.startsWith('https://'))) {
+      return this.baseUrl.replace(/^http/i, 'ws') + cleanPath;
+    }
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${proto}//${window.location.host}${cleanPath}`;
+  }
+
   reconnectNow(): void {
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);

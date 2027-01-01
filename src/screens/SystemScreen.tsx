@@ -323,10 +323,10 @@ export const SystemScreen: React.FC = () => {
                     {doctorChecks.map((c) => (
                       <div
                         key={c.name}
-                        className="flex items-center justify-between p-2.5 rounded-xl bg-[var(--rq-surface-low)] border border-[var(--rq-outline-variant)] text-xs"
+                        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-3 p-2.5 rounded-xl bg-[var(--rq-surface-low)] border border-[var(--rq-outline-variant)] text-xs min-w-0"
                       >
-                        <span className="font-medium">{c.name}</span>
-                        <span className="font-mono text-[var(--rq-on-surface-variant)]">
+                        <span className="font-medium shrink-0">{c.name}</span>
+                        <span className="font-mono text-[var(--rq-on-surface-variant)] min-w-0 [overflow-wrap:anywhere] sm:text-right">
                           [{c.status.toUpperCase()}] {c.detail}
                         </span>
                       </div>
@@ -340,7 +340,7 @@ export const SystemScreen: React.FC = () => {
                     {auditFindings.map((f) => (
                       <div
                         key={f.title}
-                        className="p-2.5 rounded-xl bg-[var(--rq-surface-low)] border border-[var(--rq-outline-variant)] text-xs space-y-0.5"
+                        className="p-2.5 rounded-xl bg-[var(--rq-surface-low)] border border-[var(--rq-outline-variant)] text-xs space-y-0.5 [overflow-wrap:anywhere]"
                       >
                         <div className="font-semibold">
                           [{f.severity.toUpperCase()}] {f.title}
@@ -352,7 +352,7 @@ export const SystemScreen: React.FC = () => {
                 )}
 
                 {promptSizeInfo && (
-                  <div className="p-3 rounded-xl bg-[var(--rq-surface-low)] border border-[var(--rq-outline-variant)] text-xs tabular-nums">
+                  <div className="p-3 rounded-xl bg-[var(--rq-surface-low)] border border-[var(--rq-outline-variant)] text-xs tabular-nums [overflow-wrap:anywhere]">
                     Estimated Base Prompt Footprint: <strong>{promptSizeInfo.estimatedSystemTokens} tokens</strong> · System{' '}
                     {promptSizeInfo.breakdown.systemChars} chars · Skills {promptSizeInfo.breakdown.skillsChars} chars ·
                     Memory {promptSizeInfo.breakdown.memoryChars} chars
@@ -376,10 +376,10 @@ export const SystemScreen: React.FC = () => {
                   {(data?.checkpoints ?? []).map((cp) => (
                     <div
                       key={cp.id}
-                      className="p-2.5 rounded-xl bg-[var(--rq-surface-low)] border border-[var(--rq-outline-variant)] text-xs flex justify-between"
+                      className="p-2.5 rounded-xl bg-[var(--rq-surface-low)] border border-[var(--rq-outline-variant)] text-xs flex items-center justify-between gap-2 min-w-0"
                     >
-                      <span>{cp.label}</span>
-                      <span className="text-[var(--rq-on-surface-variant)]">{cp.fileCount} files</span>
+                      <span className="min-w-0 truncate">{cp.label}</span>
+                      <span className="text-[var(--rq-on-surface-variant)] shrink-0">{cp.fileCount} files</span>
                     </div>
                   ))}
                 </div>
@@ -441,25 +441,34 @@ export const SystemScreen: React.FC = () => {
                   value={logQuery}
                   onChange={(e) => setLogQuery(e.target.value)}
                   placeholder="Filter logs…"
-                  className="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl bg-[var(--rq-surface-container)] border border-[var(--rq-outline-variant)] text-sm"
+                  className="flex-1 min-w-[140px] px-3 py-1.5 rounded-xl bg-[var(--rq-surface-container)] border border-[var(--rq-outline-variant)] text-sm"
                 />
                 <button
                   type="button"
                   onClick={() => refresh()}
-                  className="px-3 py-1.5 rounded-xl border border-[var(--rq-outline-variant)] text-xs"
+                  className="px-3 py-1.5 rounded-xl border border-[var(--rq-outline-variant)] text-xs shrink-0"
                 >
                   Refresh
                 </button>
               </div>
-              <div className="rounded-2xl border border-[var(--rq-outline-variant)] bg-[var(--rq-surface-low)] divide-y divide-[var(--rq-outline-variant)] font-mono text-xs">
+              <div className="rounded-2xl border border-[var(--rq-outline-variant)] bg-[var(--rq-surface-low)] divide-y divide-[var(--rq-outline-variant)] font-mono text-xs overflow-hidden">
                 {filteredLogs.map((l) => (
-                  <div key={l.id} className="px-3.5 py-2 flex flex-wrap gap-3">
-                    <span className="text-[var(--rq-on-surface-variant)] shrink-0">
-                      {new Date(l.timestamp).toLocaleTimeString()}
+                  <div
+                    key={l.id}
+                    className="px-3.5 py-2.5 flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-3 min-w-0"
+                  >
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 shrink-0 text-[11px] sm:text-xs">
+                      <span className="text-[var(--rq-on-surface-variant)] shrink-0">
+                        {new Date(l.timestamp).toLocaleTimeString()}
+                      </span>
+                      <span className="font-semibold text-[var(--rq-primary)] shrink-0">{l.level}</span>
+                      <span className="text-[var(--rq-on-surface-variant)] [overflow-wrap:anywhere]">
+                        [{l.source}]
+                      </span>
+                    </div>
+                    <span className="flex-1 min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] leading-relaxed text-[var(--rq-on-surface)]">
+                      {l.message}
                     </span>
-                    <span className="font-semibold text-[var(--rq-primary)] shrink-0">{l.level}</span>
-                    <span className="text-[var(--rq-on-surface-variant)] shrink-0">[{l.source}]</span>
-                    <span className="flex-1">{l.message}</span>
                   </div>
                 ))}
               </div>
@@ -468,8 +477,8 @@ export const SystemScreen: React.FC = () => {
 
           {tab === 'env' && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <p className="text-xs text-[var(--rq-on-surface-variant)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-[var(--rq-on-surface-variant)] min-w-0">
                   Runtime environment variables scoped to Red Queen gateway & tools.
                 </p>
                 <button
@@ -537,14 +546,14 @@ export const SystemScreen: React.FC = () => {
 
           {tab === 'config' && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <p className="text-xs text-[var(--rq-on-surface-variant)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-[var(--rq-on-surface-variant)] min-w-0">
                   Live gateway JSON document synchronized via <span className="font-mono">config.set</span> RPC.
                 </p>
                 <button
                   type="button"
                   onClick={saveRawConfig}
-                  className="min-h-[38px] px-4 rounded-xl bg-[var(--rq-primary)] text-[var(--rq-on-primary)] text-xs font-medium"
+                  className="min-h-[38px] px-4 rounded-xl bg-[var(--rq-primary)] text-[var(--rq-on-primary)] text-xs font-medium shrink-0"
                 >
                   Apply Config
                 </button>

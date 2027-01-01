@@ -23,7 +23,7 @@ function renderInline(text: string): React.ReactNode[] {
       parts.push(
         <code
           key={keyIdx++}
-          className="font-mono text-[0.86em] px-1.5 py-0.5 rounded bg-[var(--rq-surface-highest)] text-[var(--rq-on-surface)]"
+          className="font-mono text-[0.86em] px-1.5 py-0.5 rounded bg-[var(--rq-surface-highest)] text-[var(--rq-on-surface)] break-words [overflow-wrap:anywhere]"
         >
           {token.slice(1, -1)}
         </code>,
@@ -76,7 +76,7 @@ const CodeBlock: React.FC<{ lang: string; code: string }> = ({ lang, code }) => 
   };
 
   return (
-    <div className="my-2.5 rounded-lg border border-[var(--rq-outline-variant)] bg-[var(--rq-surface-container)] overflow-hidden">
+    <div className="my-2.5 max-w-full min-w-0 rounded-lg border border-[var(--rq-outline-variant)] bg-[var(--rq-surface-container)] overflow-hidden">
       <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--rq-surface-high)] text-xs text-[var(--rq-on-surface-variant)]">
         <span className="font-mono">{lang || 'text'}</span>
         <button
@@ -195,5 +195,5 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
     i++;
   }
 
-  return <div className={`text-sm break-words ${className}`}>{blocks}</div>;
+  return <div className={`text-sm min-w-0 break-words [overflow-wrap:anywhere] ${className}`}>{blocks}</div>;
 };

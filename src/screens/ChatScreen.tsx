@@ -907,7 +907,7 @@ export const ChatScreen: React.FC = () => {
                         )}
                       </button>
                       {isThinkingOpen && (
-                        <div className="px-3 pb-3 pt-1 text-xs font-mono text-[var(--rq-on-surface-variant)] whitespace-pre-wrap border-t border-[var(--rq-outline-variant)]">
+                        <div className="px-3 pb-3 pt-1 text-xs font-mono text-[var(--rq-on-surface-variant)] whitespace-pre-wrap [overflow-wrap:anywhere] border-t border-[var(--rq-outline-variant)]">
                           {msg.thinking}
                         </div>
                       )}
@@ -931,12 +931,12 @@ export const ChatScreen: React.FC = () => {
                               }
                               className="w-full px-3 py-2 flex items-center justify-between text-xs hover:bg-[var(--rq-surface-high)]"
                             >
-                              <span className="flex items-center gap-2 font-mono">
-                                <Wrench className="w-3.5 h-3.5 text-[var(--rq-primary)]" />
-                                <span className="font-medium text-[var(--rq-on-surface)]">
+                              <span className="flex items-center gap-2 font-mono min-w-0">
+                                <Wrench className="w-3.5 h-3.5 text-[var(--rq-primary)] shrink-0" />
+                                <span className="font-medium text-[var(--rq-on-surface)] truncate">
                                   {tc.name}
                                 </span>
-                                <span className="text-[var(--rq-on-surface-variant)]">
+                                <span className="text-[var(--rq-on-surface-variant)] shrink-0">
                                   · {tc.status}
                                   {tc.durationMs !== undefined ? ` · ${tc.durationMs}ms` : ''}
                                 </span>
@@ -983,7 +983,7 @@ export const ChatScreen: React.FC = () => {
                   )}
 
                   {msg.error && (
-                    <div className="text-xs text-[var(--rq-error)] bg-[var(--rq-surface-container)] border border-[var(--rq-outline-variant)] rounded-xl px-3 py-2">
+                    <div className="text-xs text-[var(--rq-error)] bg-[var(--rq-surface-container)] border border-[var(--rq-outline-variant)] rounded-xl px-3 py-2 break-words [overflow-wrap:anywhere]">
                       {msg.error}
                     </div>
                   )}

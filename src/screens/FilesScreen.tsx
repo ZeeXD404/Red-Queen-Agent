@@ -1,15 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ChevronRight,
+  Eye,
   FileText,
   Folder,
   FolderPlus,
   Plus,
   Save,
+  ShieldCheck,
   Trash2,
   ArrowLeft,
 } from 'lucide-react';
 import { ScreenTopBar } from '../components/AppShell';
+import { WorkspacePreviewPanel } from '../components/WorkspacePreviewPanel';
 import { useRedQueen } from '../context/RedQueenContext';
 import type { FileEntry } from '../core/types';
 import { gateway } from '../services/gatewayClient';
@@ -25,6 +28,33 @@ export const FilesScreen: React.FC = () => {
   const [newFileName, setNewFileName] = useState('');
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewReloadKey, setPreviewReloadKey] = useState(0);
+  const [scanResult, setScanResult] = useState<{
+    scannedFiles: number;
+    summary: { high: number; medium: number; low: number };
+    findings: Array<{ file: string; line: number; severity: string; rule: string; message: string; excerpt: string }>;
+  } | null>(null);
+  const [scanning, setScanning] = useState(false);
+
+  const runSecurityScan = async () => {
+    setScanning(true);
+    try {
+      const res = await gateway.rest<{
+        scannedFiles: number;
+        summary: { high: number; medium: number; low: number };
+        findings: Array<{ file: string; line: number; severity: string; rule: string; message: string; excerpt: string }>;
+      }>('/api/security/scan-workspace', {
+        method: 'POST',
+        body: JSON.stringify({ subdir: cwd }),
+      });
+      setScanResult(res);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Security scan failed');
+    } finally {
+      setScanning(false);
+    }
+  };
 
   const loadDir = useCallback(
     async (relPath: string) => {
@@ -74,6 +104,7 @@ export const FilesScreen: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({ path: openFilePath, content: fileContent }),
       });
+      setPreviewReloadKey((k) => k + 1);
       await loadDir(cwd);
       showToast(`Saved ${openFilePath}`);
     } catch (err) {
@@ -243,29 +274,129 @@ export const FilesScreen: React.FC = () => {
         <div className="flex-1 flex flex-col min-h-0 p-4">
           {openFilePath ? (
             <div className="flex-1 flex flex-col min-h-0 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="font-mono text-xs font-semibold truncate">{openFilePath}</span>
-                <button
-                  type="button"
-                  onClick={saveOpenFile}
-                  className="min-h-[36px] px-3 rounded-xl bg-[var(--rq-primary)] text-[var(--rq-on-primary)] text-xs font-medium inline-flex items-center gap-1.5"
-                >
-                  <Save className="w-3.5 h-3.5" /> Save Changes
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={scanning}
+                    onClick={runSecurityScan}
+                    className="min-h-[36px] px-3 rounded-xl border border-[var(--rq-outline-variant)] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[var(--rq-surface-high)] disabled:opacity-50"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" /> {scanning ? 'Scanning…' : 'Scan'}
+                  </button>
+                  {/\.(html|htm)$/i.test(openFilePath) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPreviewOpen((v) => !v);
+                        setPreviewReloadKey((k) => k + 1);
+                      }}
+                      className={`min-h-[36px] px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 ${
+                        previewOpen
+                          ? 'bg-[var(--rq-primary-container)] text-[var(--rq-on-primary-container)] border-[var(--rq-primary)]'
+                          : 'border-[var(--rq-outline-variant)] hover:bg-[var(--rq-surface-high)]'
+                      }`}
+                    >
+                      <Eye className="w-3.5 h-3.5" /> {previewOpen ? 'Editor' : 'Preview'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={saveOpenFile}
+                    className="min-h-[36px] px-3 rounded-xl bg-[var(--rq-primary)] text-[var(--rq-on-primary)] text-xs font-medium inline-flex items-center gap-1.5"
+                  >
+                    <Save className="w-3.5 h-3.5" /> Save Changes
+                  </button>
+                </div>
               </div>
-              <textarea
-                value={fileContent}
-                onChange={(e) => setFileContent(e.target.value)}
-                className="flex-1 w-full p-4 rounded-2xl bg-[var(--rq-surface-low)] border border-[var(--rq-outline-variant)] font-mono text-xs leading-relaxed resize-none"
-              />
+              {previewOpen && /\.(html|htm)$/i.test(openFilePath) ? (
+                <div className="flex-1 min-h-0 rounded-2xl overflow-hidden border border-[var(--rq-outline-variant)]">
+                  <WorkspacePreviewPanel initialPath={openFilePath} reloadKey={previewReloadKey} />
+                </div>
+              ) : (
+                <textarea
+                  value={fileContent}
+                  onChange={(e) => setFileContent(e.target.value)}
+                  className="flex-1 w-full p-4 rounded-2xl bg-[var(--rq-surface-low)] border border-[var(--rq-outline-variant)] font-mono text-xs leading-relaxed resize-none"
+                />
+              )}
             </div>
           ) : (
-            <div className="flex-1 flex items-center justify-center text-sm text-[var(--rq-on-surface-variant)]">
-              Select a workspace file to inspect or edit inline.
+            <div className="flex-1 flex flex-col items-center justify-center gap-3 text-sm text-[var(--rq-on-surface-variant)]">
+              <span>Select a workspace file to inspect or edit inline.</span>
+              <button
+                type="button"
+                disabled={scanning}
+                onClick={runSecurityScan}
+                className="min-h-[38px] px-4 rounded-xl border border-[var(--rq-outline-variant)] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[var(--rq-surface-high)] disabled:opacity-50"
+              >
+                <ShieldCheck className="w-4 h-4 text-[var(--rq-primary)]" />
+                {scanning ? 'Scanning workspace…' : 'Run Security Scan'}
+              </button>
             </div>
           )}
         </div>
       </div>
+
+      {scanResult && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="w-full max-w-xl max-h-[80vh] flex flex-col rounded-2xl border border-[var(--rq-outline-variant)] bg-[var(--rq-surface-container)] p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-base font-semibold">Workspace Security Scan</h3>
+                <p className="text-xs text-[var(--rq-on-surface-variant)]">
+                  {scanResult.scannedFiles} file(s) scanned · {scanResult.summary.high} high · {scanResult.summary.medium} medium · {scanResult.summary.low} low
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setScanResult(null)}
+                className="min-h-[34px] px-3 rounded-xl border border-[var(--rq-outline-variant)] text-xs"
+              >
+                Close
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto space-y-2">
+              {scanResult.findings.length === 0 ? (
+                <div className="rounded-xl border border-[var(--rq-outline-variant)] bg-[var(--rq-surface-low)] p-4 text-xs text-[var(--rq-success)]">
+                  No static security issues found in the scanned workspace files.
+                </div>
+              ) : (
+                scanResult.findings.map((f, i) => (
+                  <div
+                    key={`${f.file}:${f.line}:${i}`}
+                    className="rounded-xl border border-[var(--rq-outline-variant)] bg-[var(--rq-surface-low)] p-3 space-y-1 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2 font-mono">
+                      <span className="truncate font-medium">
+                        {f.file}:{f.line}
+                      </span>
+                      <span
+                        className="uppercase text-[11px] shrink-0"
+                        style={{
+                          color:
+                            f.severity === 'high'
+                              ? 'var(--rq-error)'
+                              : f.severity === 'medium'
+                                ? 'var(--rq-warning)'
+                                : 'var(--rq-on-surface-variant)',
+                        }}
+                      >
+                        {f.severity}
+                      </span>
+                    </div>
+                    <p className="text-[var(--rq-on-surface-variant)]">{f.message}</p>
+                    <pre className="text-[11px] font-mono bg-[var(--rq-bg)] rounded-lg px-2 py-1 overflow-x-auto">
+                      {f.excerpt}
+                    </pre>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {newFileOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">

@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { isValidBootstrapPayload } from '../core/bootstrapValidation';
 import { reduceChatStreamEvent } from '../core/gatewayProtocol';
 import { resolveThemePalette } from '../core/themes';
 import type {
@@ -101,6 +102,7 @@ export interface BootstrapPayload {
 interface RedQueenContextValue {
   data: BootstrapPayload | null;
   loading: boolean;
+  loadingStep: string;
   error: string | null;
   wsStatus: 'connecting' | 'connected' | 'disconnected';
   activeScreen: ScreenId;
@@ -128,9 +130,12 @@ interface RedQueenContextValue {
 
 const RedQueenContext = createContext<RedQueenContextValue | null>(null);
 
+const MIN_SPLASH_MS = 850;
+
 export const RedQueenProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [data, setData] = useState<BootstrapPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingStep, setLoadingStep] = useState('Initializing Red Queen Agent…');
   const [error, setError] = useState<string | null>(null);
   const [wsStatus, setWsStatus] = useState<'connecting' | 'connected' | 'disconnected'>('disconnected');
   const [activeScreen, setActiveScreen] = useState<ScreenId>('chat');
@@ -141,6 +146,8 @@ export const RedQueenProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [appUnlocked, setAppUnlocked] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [terminalDockOpen, setTerminalDockOpen] = useState(false);
+  const bootStartRef = useRef<number>(Date.now());
+  const firstBootDoneRef = useRef<boolean>(false);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -150,28 +157,52 @@ export const RedQueenProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const refresh = useCallback(async () => {
+    const isInitial = !firstBootDoneRef.current;
+    if (isInitial) {
+      setLoading(true);
+      setLoadingStep('Connecting to Red Queen Gateway…');
+    }
     try {
-      const payload = await gateway.rest<BootstrapPayload>('/api/bootstrap');
-      setData(payload);
-      gateway.setProfile(payload.activeProfileId);
+      const payload = await gateway.rest<unknown>('/api/bootstrap');
+      if (!isValidBootstrapPayload(payload)) {
+        throw new Error(
+          'Unexpected response from Gateway server. Verify your Red Queen Gateway Server URL.',
+        );
+      }
+      const typed = payload as BootstrapPayload;
+      if (isInitial) {
+        setLoadingStep('Syncing workspace & agent profiles…');
+      }
+      setData(typed);
+      gateway.setProfile(typed.activeProfileId);
       setActiveSessionId((curr) => {
-        if (payload.sessions.some((s) => s.id === curr)) return curr;
-        return payload.sessions[0]?.id ?? '';
+        if (typed.sessions.some((s) => s.id === curr)) return curr;
+        return typed.sessions[0]?.id ?? '';
       });
-      if (payload.settings.appLockEnabled) {
+      if (typed.settings?.appLockEnabled) {
         setAppUnlocked((u) => u);
       }
       setError(null);
+      if (isInitial) {
+        gateway.connect();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to connect to Red Queen Gateway');
     } finally {
+      if (isInitial) {
+        const elapsed = Date.now() - bootStartRef.current;
+        const remaining = Math.max(0, MIN_SPLASH_MS - elapsed);
+        if (remaining > 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, remaining));
+        }
+        firstBootDoneRef.current = true;
+      }
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     refresh();
-    gateway.connect();
     const unsubStatus = gateway.onStatus(setWsStatus);
     const unsubEvents = gateway.onEvent((method, params) => {
       if (
@@ -392,6 +423,7 @@ export const RedQueenProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     () => ({
       data,
       loading,
+      loadingStep,
       error,
       wsStatus,
       activeScreen,
@@ -419,6 +451,7 @@ export const RedQueenProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [
       data,
       loading,
+      loadingStep,
       error,
       wsStatus,
       activeScreen,

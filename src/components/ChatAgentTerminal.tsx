@@ -14,6 +14,7 @@ import {
 import { useRedQueen } from '../context/RedQueenContext';
 import type { PendingShellApproval, SandboxExecRecord } from '../core/types';
 import { gateway } from '../services/gatewayClient';
+import { WorkspacePreviewPanel } from './WorkspacePreviewPanel';
 import { XtermPtyPanel } from './XtermPtyPanel';
 
 interface ChatAgentTerminalProps {
@@ -60,13 +61,26 @@ export const ChatAgentTerminal: React.FC<ChatAgentTerminalProps> = ({
   onClose,
 }) => {
   const { data, refresh, showToast } = useRedQueen();
-  const [subMode, setSubMode] = useState<'stream' | 'pty'>('stream');
+  const [subMode, setSubMode] = useState<'stream' | 'pty' | 'preview'>('stream');
   const [inputMode, setInputMode] = useState<'ai' | 'bash'>('ai');
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [activePtyToken, setActivePtyToken] = useState<string | null>(null);
+  const [previewPath, setPreviewPath] = useState<string | null>(null);
+  const [previewReloadKey, setPreviewReloadKey] = useState(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    return gateway.onEvent((method, params) => {
+      if (method === 'change.event' && params.kind === 'preview.ready') {
+        const entry = typeof params.entryPath === 'string' ? params.entryPath : null;
+        if (entry) setPreviewPath(entry);
+        setPreviewReloadKey((k) => k + 1);
+        setSubMode('preview');
+      }
+    });
+  }, []);
 
   const cwd = data?.sandboxCwd ?? '';
   const pendingApprovals = useMemo(
@@ -199,6 +213,20 @@ export const ChatAgentTerminal: React.FC<ChatAgentTerminalProps> = ({
             >
               Bash PTY
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSubMode('preview');
+                setPreviewReloadKey((k) => k + 1);
+              }}
+              className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap ${
+                subMode === 'preview'
+                  ? 'bg-[var(--rq-primary-container)] text-[var(--rq-on-primary-container)]'
+                  : 'text-[var(--rq-on-surface-variant)]'
+              }`}
+            >
+              Preview
+            </button>
           </div>
           <span className="hidden sm:inline text-[11px] font-mono text-[var(--rq-on-surface-variant)] truncate">
             ~/workspace{cwd ? `/${cwd}` : ''}
@@ -280,7 +308,9 @@ export const ChatAgentTerminal: React.FC<ChatAgentTerminalProps> = ({
         </div>
       )}
 
-      {subMode === 'pty' ? (
+      {subMode === 'preview' ? (
+        <WorkspacePreviewPanel initialPath={previewPath} reloadKey={previewReloadKey} />
+      ) : subMode === 'pty' ? (
         activePtyToken ? (
           <XtermPtyPanel
             ptyToken={activePtyToken}

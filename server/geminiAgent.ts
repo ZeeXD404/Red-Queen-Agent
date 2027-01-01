@@ -12,6 +12,12 @@ import {
 } from './llmRouter';
 import { requestShellApproval } from './sandboxExecutor';
 import { store, WORKSPACE_DIR } from './store';
+import {
+  inspectWorkspaceSitePreview,
+  runSafeHttpFetch,
+  runSecurityAuditUrl,
+  runWorkspaceSecurityScan,
+} from './webTools';
 import { resolveStrictWorkspacePath } from './workspacePath';
 
 export interface AgentStreamCallbacks {
@@ -184,6 +190,59 @@ const AGENT_TOOLS = [
         code: { type: 'string', description: 'Source code to execute.' },
       },
       required: ['language', 'code'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'http_fetch',
+    description:
+      'Perform a real outbound HTTP/HTTPS request against a public URL to inspect status codes, headers, redirects, APIs, or HTML bodies (SSRF-protected: blocks localhost and private IPs).',
+    parameters: {
+      type: 'object',
+      properties: {
+        url: { type: 'string', description: 'Full public http:// or https:// URL to inspect.' },
+        method: { type: 'string', description: 'HTTP method (GET, HEAD, POST, OPTIONS, PUT, PATCH, DELETE). Defaults to GET.' },
+        headers: { type: 'object', description: 'Optional request headers object.' },
+        body: { type: 'string', description: 'Optional request body for POST/PUT/PATCH.' },
+      },
+      required: ['url'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'security_audit_url',
+    description:
+      'Run a defensive, non-destructive HTTP/TLS security audit on an authorized public URL (checks HTTPS, HSTS, CSP, X-Content-Type-Options, clickjacking headers, Referrer-Policy, Permissions-Policy, CORS, cookie flags, and header disclosure).',
+    parameters: {
+      type: 'object',
+      properties: {
+        url: { type: 'string', description: 'Authorized public http:// or https:// URL to audit.' },
+      },
+      required: ['url'],
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'workspace_security_scan',
+    description:
+      'Run a static defensive security scan across workspace files to detect hardcoded secrets, private keys, dynamic code execution, raw HTML sinks, shell interpolation, disabled TLS verification, and wildcard CORS.',
+    parameters: {
+      type: 'object',
+      properties: {
+        subdir: { type: 'string', description: 'Optional relative workspace subfolder or file path to scan.' },
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    name: 'preview_workspace_site',
+    description:
+      'Verify a built HTML website inside the workspace (checks local CSS/JS/image asset references) and return its sandboxed live preview URL so the operator can open it right inside Chat Preview or Files.',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Relative path to the HTML file or site folder (e.g. "site/index.html" or "site"). Defaults to "index.html".' },
+      },
     },
   },
 ];
@@ -405,6 +464,52 @@ export async function executeAgentTool(
         timedOut: outcome.record?.timedOut ?? false,
       };
     }
+    case 'http_fetch': {
+      const url = String(args.url ?? '').trim();
+      const method = typeof args.method === 'string' ? args.method : 'GET';
+      const headers =
+        args.headers && typeof args.headers === 'object' && !Array.isArray(args.headers)
+          ? (args.headers as Record<string, string>)
+          : undefined;
+      const body = typeof args.body === 'string' ? args.body : undefined;
+      try {
+        return await runSafeHttpFetch({ url, method, headers, body });
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    case 'security_audit_url': {
+      const url = String(args.url ?? '').trim();
+      try {
+        return await runSecurityAuditUrl(url);
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    case 'workspace_security_scan': {
+      const subdir = typeof args.subdir === 'string' ? args.subdir : '';
+      try {
+        return runWorkspaceSecurityScan(WORKSPACE_DIR, subdir);
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    case 'preview_workspace_site': {
+      const rel = typeof args.path === 'string' ? args.path : 'index.html';
+      try {
+        const result = inspectWorkspaceSitePreview(WORKSPACE_DIR, rel);
+        if (result.ok && result.previewUrl) {
+          onEvent?.('change.event', {
+            kind: 'preview.ready',
+            entryPath: result.entryPath,
+            previewUrl: result.previewUrl,
+          });
+        }
+        return result;
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
     default:
       return { error: `Unknown tool: ${name}` };
   }
@@ -443,6 +548,8 @@ export function buildSystemInstruction(sessionId: string): string {
       '- Available runtimes & package wrappers (non-root user-space): bash, python3, node, npm, g++, gcc, git, curl, pip / pip3 (PyPI user prefix), apt / apt-get / pkg (user-space Debian package unpacker).',
       '- When the user asks you to run checks, install packages, compile/test code, inspect files, or gives you a natural-language task inside the terminal (including prompts prefixed with [Terminal Context] or casual Indonesian/English instructions), act AUTONOMOUSLY by calling `terminal_exec`, `run_code`, and workspace file tools directly instead of merely telling the user what to type.',
       '- Note: Every `terminal_exec` or `run_code` call automatically pauses for explicit operator Approve / Reject confirmation. Propose clean, direct commands and inspect their output before continuing.',
+      '- Web Building & Live Preview: When asked to build a website, write clean HTML/CSS/JS files into the workspace (e.g., `site/index.html`) and then call `preview_workspace_site` so missing assets are verified and the live sandboxed preview opens in the Preview dock.',
+      '- Authorized Web Inspection & Defensive Security Auditing: Use `http_fetch` to inspect public APIs/pages (SSRF-protected), `security_audit_url` for non-destructive HTTP/TLS/header/cookie/CORS audits on authorized targets, and `workspace_security_scan` for static source & secret audits inside the workspace. Refuse unauthorized attacks or destructive exploitation.',
     ].join('\n'),
   ];
   if (activeSkills.length > 0) {

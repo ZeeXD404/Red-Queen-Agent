@@ -527,6 +527,15 @@ function createInitialState(): RedQueenState {
         backend: 'confined-spawn',
         config: { root: WORKSPACE_DIR, timeoutMs: '15000', maxOutputBytes: '65536' },
       },
+      {
+        name: 'web_security',
+        label: 'Web, Preview & Security Audit',
+        description: 'SSRF-safe HTTP inspection, defensive header/cookie/CORS auditing, static workspace scanning, and sandboxed website preview.',
+        enabled: true,
+        tools: ['http_fetch', 'security_audit_url', 'workspace_security_scan', 'preview_workspace_site'],
+        backend: 'redqueen-webtools',
+        config: { ssrfProtection: 'strict', maxRedirects: '5' },
+      },
     ],
     plugins: [
       {
@@ -1157,6 +1166,9 @@ class Store {
           'groq/qwen-qwq-32b': 'groq/qwen/qwen3.8-27b',
           'groq/compound': 'groq/openai/gpt-oss-120b',
           'groq/compound-mini': 'groq/openai/gpt-oss-20b',
+          'groq/allam-2-7b': 'groq/openai/gpt-oss-20b',
+          'groq/canopylabs/orpheus-arabic-saudi': 'groq/openai/gpt-oss-20b',
+          'groq/canopylabs/orpheus-v1-english': 'groq/openai/gpt-oss-20b',
           'openrouter/anthropic/claude-sonnet-4': 'openrouter/free',
           'openrouter/openai/gpt-4.1': 'openrouter/free',
           'openrouter/deepseek/deepseek-r1': 'openrouter/nvidia/nemotron-3-ultra-550b-a55b:free',
@@ -1170,17 +1182,27 @@ class Store {
           'gpt-4o': 'gpt-6.2-sol',
           'o3-mini': 'gpt-6.2-astra',
         };
+        const UNSUPPORTED_GROQ_MODEL_RE = /^groq\/.*(whisper|tts|playai|orpheus|allam|guard|safeguard|embed|rerank)/i;
         const rawExistingModels = Array.isArray(parsed.models) ? parsed.models : initial.models;
-        const cleanedModels = rawExistingModels.filter((m) => !(m.id in LEGACY_MODEL_MIGRATIONS));
+        const cleanedModels = rawExistingModels.filter(
+          (m) => !(m.id in LEGACY_MODEL_MIGRATIONS) && !UNSUPPORTED_GROQ_MODEL_RE.test(m.id),
+        );
         const missingModels = initial.models.filter(
           (initModel) => !cleanedModels.some((m) => m.id === initModel.id),
         );
-        const migratedSessions = (Array.isArray(parsed.sessions) ? parsed.sessions : initial.sessions).map((s) =>
-          s.model in LEGACY_MODEL_MIGRATIONS ? { ...s, model: LEGACY_MODEL_MIGRATIONS[s.model]! } : s,
-        );
-        const migratedProfiles = (Array.isArray(parsed.profiles) ? parsed.profiles : initial.profiles).map((p) =>
-          p.model in LEGACY_MODEL_MIGRATIONS ? { ...p, model: LEGACY_MODEL_MIGRATIONS[p.model]! } : p,
-        );
+        const migrateModel = (id: string) => {
+          if (id in LEGACY_MODEL_MIGRATIONS) return LEGACY_MODEL_MIGRATIONS[id]!;
+          if (UNSUPPORTED_GROQ_MODEL_RE.test(id)) return 'groq/openai/gpt-oss-20b';
+          return id;
+        };
+        const migratedSessions = (Array.isArray(parsed.sessions) ? parsed.sessions : initial.sessions).map((s) => ({
+          ...s,
+          model: migrateModel(s.model),
+        }));
+        const migratedProfiles = (Array.isArray(parsed.profiles) ? parsed.profiles : initial.profiles).map((p) => ({
+          ...p,
+          model: migrateModel(p.model),
+        }));
         const rawMessages = parsed.messages ?? initial.messages;
         const normalizedMessages: RedQueenState['messages'] = {};
         for (const [sid, list] of Object.entries(rawMessages)) {

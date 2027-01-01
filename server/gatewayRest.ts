@@ -16,6 +16,7 @@ import { requestShellApproval, resolvePendingApproval } from './sandboxExecutor'
 import { deleteProviderApiKey, getProviderStatuses, saveProviderApiKey } from './secretsStore';
 import { store, WORKSPACE_DIR } from './store';
 import { getToolchainDiagnostics } from './userToolchain';
+import { runSecurityAuditUrl, runWorkspaceSecurityScan } from './webTools';
 import { resolveStrictWorkspacePath } from './workspacePath';
 import type {
   BotAgent,
@@ -1230,6 +1231,112 @@ export function registerGatewayRestRoutes(
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', 'attachment; filename="redqueen-backup.json"');
     res.send(JSON.stringify(sanitized, null, 2));
+  });
+
+  // ── Sandboxed Website Live Preview & Defensive Security Scans ───────────
+  const PREVIEW_MIME: Record<string, string> = {
+    '.html': 'text/html; charset=utf-8',
+    '.htm': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.mjs': 'text/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.ico': 'image/x-icon',
+    '.woff': 'font/woff',
+    '.woff2': 'font/woff2',
+    '.txt': 'text/plain; charset=utf-8',
+  };
+
+  app.get('/api/preview/list', (_req, res) => {
+    const pages: Array<{ path: string; previewUrl: string; size: number; modifiedAt: number }> = [];
+    const skipDirs = new Set(['node_modules', '.git', '.sandbox-tmp']);
+    const walk = (dir: string, depth: number) => {
+      if (depth > 4 || pages.length >= 40) return;
+      if (!fs.existsSync(dir)) return;
+      for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (skipDirs.has(d.name)) continue;
+        const abs = path.join(dir, d.name);
+        if (d.isDirectory()) {
+          walk(abs, depth + 1);
+        } else if (d.isFile() && /\.(html|htm)$/i.test(d.name)) {
+          const stat = fs.statSync(abs);
+          const rel = path.relative(WORKSPACE_DIR, abs).split(path.sep).join('/');
+          pages.push({
+            path: rel,
+            previewUrl: `/api/preview/${rel.split('/').map(encodeURIComponent).join('/')}`,
+            size: stat.size,
+            modifiedAt: stat.mtimeMs,
+          });
+        }
+      }
+    };
+    walk(WORKSPACE_DIR, 0);
+    pages.sort((a, b) => b.modifiedAt - a.modifiedAt);
+    res.json({ pages });
+  });
+
+  app.get('/api/preview/*', (req, res) => {
+    try {
+      const wildcard = (req.params as Record<string, string>)['0'] || 'index.html';
+      const decoded = wildcard
+        .split('/')
+        .map((seg) => decodeURIComponent(seg))
+        .join('/');
+      let target = safeWorkspaceTarget(decoded);
+      if (!fs.existsSync(target)) {
+        res.status(404).type('text/plain').send(`Preview file not found: ${decoded}`);
+        return;
+      }
+      if (fs.statSync(target).isDirectory()) {
+        target = safeWorkspaceTarget(path.posix.join(decoded, 'index.html'));
+        if (!fs.existsSync(target)) {
+          res.status(404).type('text/plain').send(`No index.html in directory: ${decoded}`);
+          return;
+        }
+      }
+      const ext = path.extname(target).toLowerCase();
+      const mime = PREVIEW_MIME[ext] ?? 'application/octet-stream';
+      res.setHeader('Content-Type', mime);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.setHeader('Cache-Control', 'no-store');
+      // Enforce isolated sandbox origin so previewed scripts cannot reach Red Queen APIs
+      if (ext === '.html' || ext === '.htm' || ext === '.svg') {
+        res.setHeader('Content-Security-Policy', 'sandbox allow-scripts allow-forms allow-modals');
+      }
+      res.sendFile(target);
+    } catch (err) {
+      res.status(400).type('text/plain').send(err instanceof Error ? err.message : 'Invalid preview path');
+    }
+  });
+
+  app.post('/api/security/scan-workspace', (req, res) => {
+    try {
+      const subdir = typeof req.body?.subdir === 'string' ? req.body.subdir : '';
+      res.json(runWorkspaceSecurityScan(WORKSPACE_DIR, subdir));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post('/api/security/audit-url', async (req, res) => {
+    const url = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+    if (!url) {
+      res.status(400).json({ error: 'url is required' });
+      return;
+    }
+    try {
+      const result = await runSecurityAuditUrl(url);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   // ── Files (Remote Workspace Browser) ────────────────────────────────────

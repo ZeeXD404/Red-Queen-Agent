@@ -21,6 +21,18 @@ import { inferProviderForModel } from '../../server/llmRouter';
 import { resolveStrictWorkspacePath } from '../../server/workspacePath';
 import { isAllowedWsOrigin } from '../../server/wsOrigin';
 import {
+  auditHttpResponseHeaders,
+  isBlockedIpAddress,
+  scanCodeSnippetForIssues,
+  validateExternalHttpUrl,
+} from './networkPolicy';
+import {
+  isCapacitorOrigin,
+  isValidBootstrapPayload,
+  looksLikeHtmlResponse,
+  normalizeGatewayBaseUrl,
+} from './bootstrapValidation';
+import {
   extractTextFromInteractionSteps,
   isSafeMarkdownHref,
   isValidHttpUrl,
@@ -457,4 +469,90 @@ test('isAllowedWsOrigin supports same-origin, proxy forwarded hosts, APP_URL, an
   assert.equal(isAllowedWsOrigin('null', 'localhost:3000', undefined, env), false);
   assert.equal(isAllowedWsOrigin('javascript:alert(1)', 'localhost:3000', undefined, env), false);
 });
+
+test('networkPolicy blocks SSRF hosts/IPs, audits HTTP headers, and detects static security issues', () => {
+  assert.equal(isBlockedIpAddress('127.0.0.1'), true);
+  assert.equal(isBlockedIpAddress('10.0.0.5'), true);
+  assert.equal(isBlockedIpAddress('172.16.1.2'), true);
+  assert.equal(isBlockedIpAddress('192.168.1.10'), true);
+  assert.equal(isBlockedIpAddress('169.254.169.254'), true);
+  assert.equal(isBlockedIpAddress('::1'), true);
+  assert.equal(isBlockedIpAddress('::ffff:127.0.0.1'), true);
+  assert.equal(isBlockedIpAddress('93.184.216.34'), false);
+
+  assert.equal(validateExternalHttpUrl('https://example.com/api').ok, true);
+  assert.equal(validateExternalHttpUrl('http://127.0.0.1:3000/api').ok, false);
+  assert.equal(validateExternalHttpUrl('http://localhost/admin').ok, false);
+  assert.equal(validateExternalHttpUrl('http://169.254.169.254/latest/meta-data').ok, false);
+  assert.equal(validateExternalHttpUrl('file:///etc/passwd').ok, false);
+  assert.equal(validateExternalHttpUrl('https://user:pass@example.com/').ok, false);
+
+  const findings = auditHttpResponseHeaders(
+    'https://example.com/',
+    {
+      'content-security-policy': "default-src 'self' 'unsafe-inline'",
+      'access-control-allow-origin': '*',
+      'access-control-allow-credentials': 'true',
+      server: 'nginx/1.24',
+    },
+    ['session=abc; Path=/'],
+  );
+  assert.ok(findings.some((f) => f.check === 'CORS Configuration' && f.status === 'fail'));
+  assert.ok(findings.some((f) => f.check === 'Cookie Flags (session)' && f.detail.includes('HttpOnly')));
+  assert.ok(findings.some((f) => f.check === 'Server Header Disclosure'));
+
+  const staticIssues = scanCodeSnippetForIssues(
+    'app.js',
+    [
+      'const out = eval(userInput);',
+      'el.innerHTML = raw;',
+      'const tls = { rejectUnauthorized: false };',
+      'const cmd = execSync(`ls ${dir}`);',
+    ].join('\n'),
+  );
+  assert.equal(staticIssues.length, 4);
+  assert.ok(staticIssues.some((i) => i.rule === 'dynamic-code-exec' && i.line === 1));
+  assert.ok(staticIssues.some((i) => i.rule === 'raw-html-sink' && i.line === 2));
+  assert.ok(staticIssues.some((i) => i.rule === 'insecure-tls-disabled' && i.line === 3));
+  assert.ok(staticIssues.some((i) => i.rule === 'shell-exec-interpolation' && i.line === 4));
+});
+
+test('bootstrap validation guards APK against HTML SPA fallbacks and normalizes gateway URLs', () => {
+  assert.deepEqual(normalizeGatewayBaseUrl(''), { ok: true, url: '' });
+  assert.deepEqual(normalizeGatewayBaseUrl('https://my-gateway.example.com/'), {
+    ok: true,
+    url: 'https://my-gateway.example.com',
+  });
+  assert.deepEqual(normalizeGatewayBaseUrl('my-gateway.example.com/rq/'), {
+    ok: true,
+    url: 'https://my-gateway.example.com/rq',
+  });
+  assert.equal(normalizeGatewayBaseUrl('javascript:alert(1)').ok, false);
+  assert.equal(normalizeGatewayBaseUrl('data:text/html,hi').ok, false);
+  assert.equal(normalizeGatewayBaseUrl('ftp://example.com').ok, false);
+  assert.equal(normalizeGatewayBaseUrl('file:///etc/passwd').ok, false);
+
+  assert.equal(looksLikeHtmlResponse('text/html; charset=utf-8', '{}'), true);
+  assert.equal(looksLikeHtmlResponse('application/octet-stream', '<!doctype html><html></html>'), true);
+  assert.equal(looksLikeHtmlResponse('application/json', '{"sessions":[]}'), false);
+
+  assert.equal(isValidBootstrapPayload({ raw: '<!doctype html>' }), false);
+  assert.equal(isValidBootstrapPayload({ sessions: [] }), false);
+  assert.equal(
+    isValidBootstrapPayload({
+      sessions: [],
+      profiles: [],
+      activeProfileId: 'red-queen',
+      messages: {},
+    }),
+    true,
+  );
+
+  assert.equal(isCapacitorOrigin('capacitor:', 'localhost'), true);
+  assert.equal(isCapacitorOrigin('https:', 'localhost'), true);
+  assert.equal(isCapacitorOrigin('http:', 'localhost'), false);
+  assert.equal(isCapacitorOrigin('https:', 'ais-dev-example.run.app'), false);
+});
+
+
 

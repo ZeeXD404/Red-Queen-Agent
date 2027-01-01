@@ -10,7 +10,7 @@ interface RemoteModelRecord {
   active?: unknown;
 }
 
-const SKIP_GROQ_MODEL_RE = /whisper|tts|playai|guard|safeguard|embed|rerank/i;
+const SKIP_GROQ_MODEL_RE = /whisper|tts|playai|orpheus|allam|guard|safeguard|embed|rerank/i;
 const KEEP_OPENAI_CHAT_RE = /^(gpt-|o1|o3|o4|o5)/i;
 const SKIP_OPENAI_NON_CHAT_RE = /audio|realtime|transcribe|tts|whisper|image|embed|moderation|davinci|babbage/i;
 

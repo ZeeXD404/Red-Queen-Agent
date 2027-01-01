@@ -1,7 +1,25 @@
+import {
+  isCapacitorOrigin,
+  looksLikeHtmlResponse,
+  normalizeGatewayBaseUrl,
+} from '../core/bootstrapValidation';
 import { buildRpcRequest, type JsonRpcResponse } from '../core/gatewayProtocol';
 
 type EventListener = (method: string, params: Record<string, unknown>) => void;
 type StatusListener = (status: 'connecting' | 'connected' | 'disconnected') => void;
+
+const GATEWAY_URL_STORAGE_KEY = 'rq_gateway_url';
+
+function readStoredGatewayUrl(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const raw = window.localStorage.getItem(GATEWAY_URL_STORAGE_KEY) ?? '';
+    const check = normalizeGatewayBaseUrl(raw);
+    return check.ok ? check.url : '';
+  } catch {
+    return '';
+  }
+}
 
 class GatewayClient {
   private ws: WebSocket | null = null;
@@ -14,7 +32,7 @@ class GatewayClient {
   private listenersBound = false;
   private rpcSeq = 1;
   private activeProfileId = 'red-queen';
-  private baseUrl = '';
+  private baseUrl = readStoredGatewayUrl();
 
   private bindNetworkListeners(): void {
     if (this.listenersBound || typeof window === 'undefined') return;
@@ -25,6 +43,15 @@ class GatewayClient {
         this.reconnectNow();
       }
     });
+  }
+
+  isStandaloneUnconfigured(): boolean {
+    if (typeof window === 'undefined') return false;
+    return !this.baseUrl && isCapacitorOrigin(window.location.protocol, window.location.hostname);
+  }
+
+  getBaseUrl(): string {
+    return this.baseUrl;
   }
 
   reconnectNow(): void {
@@ -44,10 +71,23 @@ class GatewayClient {
   }
 
   setBaseUrl(url: string): void {
-    const trimmed = url.trim().replace(/\/+$/, '');
+    const check = normalizeGatewayBaseUrl(url);
+    const trimmed = check.ok ? check.url : url.trim().replace(/\/+$/, '');
+    if (typeof window !== 'undefined') {
+      try {
+        if (trimmed) {
+          window.localStorage.setItem(GATEWAY_URL_STORAGE_KEY, trimmed);
+        } else {
+          window.localStorage.removeItem(GATEWAY_URL_STORAGE_KEY);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
     if (trimmed !== this.baseUrl) {
       this.baseUrl = trimmed;
       this.disconnect();
+      this.reconnectAttempt = 0;
       this.connect();
     }
   }
@@ -75,6 +115,10 @@ class GatewayClient {
   connect(): void {
     if (typeof window === 'undefined') return;
     this.bindNetworkListeners();
+    if (this.isStandaloneUnconfigured()) {
+      this.setStatus('disconnected');
+      return;
+    }
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
@@ -149,7 +193,9 @@ class GatewayClient {
   }
 
   private scheduleReconnect(): void {
-    if (typeof window === 'undefined' || this.reconnectTimer !== null) return;
+    if (typeof window === 'undefined' || this.reconnectTimer !== null || this.isStandaloneUnconfigured()) {
+      return;
+    }
     const delayMs = Math.min(5000, 1500 + this.reconnectAttempt * 1000);
     this.reconnectAttempt += 1;
     this.reconnectTimer = window.setTimeout(() => {
@@ -199,6 +245,11 @@ class GatewayClient {
   }
 
   async rest<T = unknown>(path: string, init?: RequestInit): Promise<T> {
+    if (this.isStandaloneUnconfigured() && path.startsWith('/api/')) {
+      throw new Error(
+        'No Red Queen Gateway server is configured yet. Enter your Gateway Server URL below to connect this APK.',
+      );
+    }
     const url = this.baseUrl ? `${this.baseUrl}${path}` : path;
     const res = await fetch(url, {
       ...init,
@@ -208,10 +259,19 @@ class GatewayClient {
       },
     });
     const text = await res.text();
+    const contentType = res.headers.get('content-type');
+    if (path.startsWith('/api/') && looksLikeHtmlResponse(contentType, text)) {
+      throw new Error(
+        'Gateway endpoint returned HTML instead of JSON. Enter a valid Red Queen Gateway Server URL below.',
+      );
+    }
     let data: unknown = {};
     try {
       data = text ? JSON.parse(text) : {};
     } catch {
+      if (path.startsWith('/api/')) {
+        throw new Error('Gateway returned an invalid JSON response.');
+      }
       data = { raw: text };
     }
     if (!res.ok) {

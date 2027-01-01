@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, Menu, WifiOff } from 'lucide-react';
+import { Lock, Menu, Server, WifiOff } from 'lucide-react';
 import { useRedQueen } from '../context/RedQueenContext';
+import { normalizeGatewayBaseUrl } from '../core/bootstrapValidation';
 import { gateway } from '../services/gatewayClient';
 import { NavigationDrawer } from './NavigationDrawer';
 
@@ -8,6 +9,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const {
     data,
     loading,
+    loadingStep,
     error,
     wsStatus,
     toast,
@@ -19,6 +21,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState(false);
   const [showDisconnectBanner, setShowDisconnectBanner] = useState(false);
+  const [gatewayUrlInput, setGatewayUrlInput] = useState(() => gateway.getBaseUrl());
+  const [gatewayUrlError, setGatewayUrlError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
     if (wsStatus === 'connected') {
@@ -33,15 +38,21 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   if (loading && !data) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[var(--rq-bg)] text-[var(--rq-on-surface)]">
-        <div className="flex flex-col items-center gap-4">
+      <div className="h-screen w-screen flex items-center justify-center bg-[#0F1416] text-[#DEE3E5] px-6">
+        <div className="flex flex-col items-center gap-5 text-center">
           <img
-            src="/src/assets/images/red_queen_emblem_1798802128464.jpg"
+            src="/red-queen-icon.png"
             alt="Red Queen Agent"
-            className="w-16 h-16 rounded-2xl object-cover border border-[var(--rq-outline-variant)]"
+            className="w-24 h-24 rounded-3xl object-cover border border-[rgba(255,180,171,0.22)] shadow-[0_18px_48px_rgba(0,0,0,0.55),0_0_36px_rgba(153,0,0,0.24)]"
           />
-          <div className="text-sm font-medium text-[var(--rq-on-surface-variant)]">
-            Connecting to Red Queen Gateway…
+          <div className="space-y-1">
+            <h1 className="font-display text-xl font-semibold tracking-wide text-[#F5FAFC]">
+              Red Queen Agent
+            </h1>
+            <p className="text-xs text-[#889294]">{loadingStep || 'Loading Red Queen…'}</p>
+          </div>
+          <div className="w-52 h-1 rounded-full bg-[#252B2D] overflow-hidden" role="progressbar" aria-label="Loading progress">
+            <div className="h-full w-2/5 rounded-full bg-gradient-to-r from-[#990000] via-[#FF6B6B] to-[#990000] rq-loading-bar" />
           </div>
         </div>
       </div>
@@ -49,21 +60,95 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   }
 
   if (error && !data) {
+    const handleConnectGateway = async (e: React.FormEvent) => {
+      e.preventDefault();
+      const check = normalizeGatewayBaseUrl(gatewayUrlInput);
+      if (!check.ok) {
+        setGatewayUrlError(check.error ?? 'Invalid server URL.');
+        return;
+      }
+      setGatewayUrlError(null);
+      setRetrying(true);
+      try {
+        gateway.setBaseUrl(check.url);
+        await refresh();
+      } finally {
+        setRetrying(false);
+      }
+    };
+
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[var(--rq-bg)] text-[var(--rq-on-surface)] p-6">
-        <div className="max-w-md w-full rounded-2xl border border-[var(--rq-outline-variant)] bg-[var(--rq-surface-container)] p-6 space-y-4">
-          <div className="flex items-center gap-3 text-[var(--rq-error)]">
-            <WifiOff className="w-5 h-5" />
-            <h1 className="font-display text-lg font-semibold">Gateway Unreachable</h1>
+      <div className="min-h-screen w-screen flex items-center justify-center bg-[#0F1416] text-[#DEE3E5] p-6">
+        <div className="max-w-md w-full rounded-2xl border border-[#252B2D] bg-[#1B2022] p-6 space-y-5">
+          <div className="flex flex-col items-center text-center gap-3">
+            <img
+              src="/red-queen-icon.png"
+              alt="Red Queen Agent"
+              className="w-16 h-16 rounded-2xl object-cover border border-[#303638] shadow-lg"
+            />
+            <div className="space-y-1">
+              <div className="flex items-center justify-center gap-2 text-[#FFB4AB]">
+                <WifiOff className="w-4 h-4" />
+                <h1 className="font-display text-lg font-semibold">Connect Red Queen Gateway</h1>
+              </div>
+              <p className="text-xs text-[#BEC8CA] leading-relaxed">{error}</p>
+            </div>
           </div>
-          <p className="text-sm text-[var(--rq-on-surface-variant)]">{error}</p>
-          <button
-            type="button"
-            onClick={() => refresh()}
-            className="px-4 py-2 rounded-xl bg-[var(--rq-primary)] text-[var(--rq-on-primary)] text-sm font-medium"
-          >
-            Retry Connection
-          </button>
+
+          <form onSubmit={handleConnectGateway} className="space-y-3">
+            <label className="block space-y-1.5">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-[#BEC8CA]">
+                <Server className="w-3.5 h-3.5" />
+                Gateway Server URL
+              </span>
+              <input
+                type="url"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                value={gatewayUrlInput}
+                onChange={(e) => {
+                  setGatewayUrlInput(e.target.value);
+                  setGatewayUrlError(null);
+                }}
+                placeholder="https://your-server.example.com"
+                aria-label="Gateway Server URL"
+                className="w-full px-3 py-2.5 rounded-xl bg-[#0F1416] border border-[#303638] text-sm text-[#DEE3E5] placeholder:text-[#667072] focus:outline-none focus:border-[#990000]"
+              />
+            </label>
+            {gatewayUrlError && (
+              <p className="text-xs text-[#FFB4AB]">{gatewayUrlError}</p>
+            )}
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="submit"
+                disabled={retrying}
+                className="flex-1 py-2.5 rounded-xl bg-[#990000] hover:bg-[#b00000] disabled:opacity-60 text-[#F5FAFC] text-sm font-medium transition-colors"
+              >
+                {retrying ? 'Connecting…' : 'Connect'}
+              </button>
+              <button
+                type="button"
+                disabled={retrying}
+                onClick={async () => {
+                  setRetrying(true);
+                  try {
+                    gateway.reconnectNow();
+                    await refresh();
+                  } finally {
+                    setRetrying(false);
+                  }
+                }}
+                className="px-4 py-2.5 rounded-xl border border-[#303638] bg-[#252B2D] text-[#DEE3E5] text-sm font-medium"
+              >
+                Retry
+              </button>
+            </div>
+          </form>
+
+          <p className="text-[11px] text-[#889294] text-center leading-relaxed">
+            This APK connects to your own running Red Queen backend server (Node.js/Express). Your URL is stored locally on this device.
+          </p>
         </div>
       </div>
     );

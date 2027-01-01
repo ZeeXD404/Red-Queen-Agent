@@ -1,0 +1,101 @@
+@import "tailwindcss";
+@import "@xterm/xterm/css/xterm.css";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --rq-primary: #990000;
+  --rq-on-primary: #F5FAFC;
+  --rq-primary-container: #DEE3E5;
+  --rq-on-primary-container: #4D0000;
+  --rq-secondary: #7C444D;
+  --rq-secondary-container: #E3E8EA;
+  --rq-on-secondary-container: #2B1015;
+  --rq-tertiary: #734E2E;
+  --rq-bg: #F5FAFC;
+  --rq-surface: #F5FAFC;
+  --rq-surface-low: #EFF4F6;
+  --rq-surface-container: #E9EEF0;
+  --rq-surface-high: #E3E8EA;
+  --rq-surface-highest: #DEE3E5;
+  --rq-on-surface: #171C1E;
+  --rq-on-surface-variant: #3F484A;
+  --rq-outline: #3F484A;
+  --rq-outline-variant: #D0D7D9;
+  --rq-success: #126D2B;
+  --rq-warning: #725C00;
+  --rq-error: #BA1A1A;
+  --rq-info: #006393;
+  --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+.dark {
+  --rq-primary: #FFB4AB;
+  --rq-on-primary: #0F1416;
+  --rq-primary-container: #990000;
+  --rq-on-primary-container: #FFDAD6;
+  --rq-secondary: #E6B7BE;
+  --rq-secondary-container: #252B2D;
+  --rq-on-secondary-container: #F5D5DA;
+  --rq-tertiary: #E7BC96;
+  --rq-bg: #0F1416;
+  --rq-surface: #0F1416;
+  --rq-surface-low: #171C1E;
+  --rq-surface-container: #1B2022;
+  --rq-surface-high: #252B2D;
+  --rq-surface-highest: #303638;
+  --rq-on-surface: #DEE3E5;
+  --rq-on-surface-variant: #BEC8CA;
+  --rq-outline: #889294;
+  --rq-outline-variant: #252B2D;
+  --rq-success: #81D692;
+  --rq-warning: #ECC248;
+  --rq-error: #FFB4AB;
+  --rq-info: #8ECEFF;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--rq-bg);
+  color: var(--rq-on-surface);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp pixel art rendering for Petdex spritesheets */
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--rq-outline) 35%, transparent);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--rq-outline) 60%, transparent);
+}

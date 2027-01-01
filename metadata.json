@@ -1,0 +1,6 @@
+{
+  "name": "Red Queen Agent",
+  "description": "Autonomous AI agent control plane, real-time WebSocket gateway, and companion workspace reverse-engineered from Hermes Mobile.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

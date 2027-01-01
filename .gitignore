@@ -1,0 +1,23 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Red Queen runtime data & local secrets (NEVER commit!)
+.redqueen-data/
+.playwright-cli/
+
+# Android / Capacitor build artifacts & signing keys
+*.apk
+*.aab
+*.keystore
+*.jks
+android/local.properties
+android/app/build/
+android/build/
+android/.gradle/
+android/capacitor-cordova-android-plugins/build/
